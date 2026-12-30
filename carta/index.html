@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="es-PE">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Melita Coffe | Carta</title>
+<meta name="description" content="Carta de Melita Coffe: productos y precios.">
+<meta name="theme-color" content="#2d1a0e">
+<link rel="icon" href="logo.png">
+<link rel="preconnect" href="https://docs.google.com">
+<link rel="preload" href="fuentes/manrope-400-800.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="app.css?v=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700&display=swap" media="print" onload="this.media='all'">
+<style>
+@font-face{font-family:Manrope;font-weight:400 800;font-display:swap;src:url(fuentes/manrope-400-800.woff2) format('woff2')}
+:root{--ajuste:contain;--fondo:#faf8f5;--papel:#fff;--tinta:#1c0d06;--suave:#6b5040;--linea:#e8d8c4;--borde:#967f65;--marca:#a8431a;--aviso:#f3e2bf;--cab-fondo:#2d1a0e;--cab-tinta:#faf8f5;--texto:Manrope,Arial,sans-serif;--titulo:700 1rem 'Playfair Display',Georgia,'Times New Roman',serif}
+</style>
+</head>
+<body class="cargando">
+<header class="cabecera"><div class="ancho"><img src="logo.png" alt="" width="64" height="64"><div><h1>Melita Coffe</h1><p>Mira la carta y pide en el local</p></div></div></header>
+<div class="barra">
+<label class="ancho buscar"><span data-ico="buscar"></span><input id="q" type="search" placeholder="Buscar en la carta" aria-label="Buscar en la carta" autocomplete="off" enterkeyhint="search"></label>
+<nav class="chips" id="chips" aria-label="Categorías"><i></i><i></i><i></i><i></i></nav>
+</div>
+<main class="ancho">
+<p class="aviso" id="sin-red" role="status" hidden>Sin conexión con el local. Los precios podrían haber cambiado: confírmalos al pedir.</p>
+
+<div id="carta" aria-busy="true"><section aria-label="Cargando la carta"><div class="hueso-titulo"></div><ul class="lista"><li class="hueso"><span><i></i><i></i><i></i></span><b></b></li><li class="hueso"><span><i></i><i></i><i></i></span><b></b></li><li class="hueso"><span><i></i><i></i><i></i></span><b></b></li><li class="hueso"><span><i></i><i></i><i></i></span><b></b></li><li class="hueso"><span><i></i><i></i><i></i></span><b></b></li><li class="hueso"><span><i></i><i></i><i></i></span><b></b></li></ul></section></div>
+</main>
+<footer class="ancho">
+<p data-ico="lugar">Coronel Arguedas 809, Bambamarca</p>
+<p data-ico="hora"><span>Lunes y martes: 5:30 pm a 11:00 pm<br>Miércoles: 9:00 am a 1:00 pm y 3:00 pm a 11:00 pm<br>Jueves a domingo: 3:00 pm a 11:00 pm</span></p>
+<p>Imágenes referenciales.</p>
+</footer>
+<button class="indice-boton" id="abrir-indice" type="button" data-ico="categorias" hidden>Ver categorías</button>
+<dialog id="indice" aria-label="Categorías"><button class="equis" type="button" aria-label="Cerrar" data-ico="cerrar"></button><h2>Categorías</h2><ul id="lista-indice"></ul><button class="cerrar" type="button">Cerrar</button></dialog>
+<dialog id="detalle" aria-label="Detalle del producto"><button class="equis" type="button" aria-label="Cerrar" data-ico="cerrar"></button><div id="plato"></div><button class="cerrar" type="button">Volver a la carta</button></dialog>
+<noscript><p class="ancho">Activa JavaScript para ver la carta.</p></noscript>
+<script src="iconos.js?v=1"></script>
+<script src="config.js?v=1"></script>
+<script src="app.js?v=1"></script>
+</body>
+</html>
