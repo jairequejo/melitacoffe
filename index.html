@@ -162,20 +162,22 @@
     ]
   }
   </script>
-  <link rel="preconnect" href="https://lh3.googleusercontent.com" crossorigin>
+  <link rel="preconnect" href="https://docs.google.com" crossorigin>
   <link rel="dns-prefetch" href="https://lh3.googleusercontent.com">
-  <link rel="preload" as="image" href="assets/img/foto-local.jpg" fetchpriority="high">
+  <link rel="preload" as="image" href="assets/img/foto-local.webp" fetchpriority="high">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link
     href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,400;0,500;0,600;0,700;0,800;1,300&family=Playfair+Display:wght@700;900&display=swap"
     rel="stylesheet">
   <!-- script carga ANTES de Alpine para que alpine:init lo encuentre -->
-  <script src="assets/js/script.js"></script>
+  <script src="assets/js/iconos.js?v=3"></script>
+  <script src="assets/js/script.js?v=3"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.13.3/dist/cdn.min.js"></script>
-  <link rel="stylesheet" href="assets/css/styles.css?v=2">
+  <link rel="stylesheet" href="assets/css/styles.css?v=3">
+  <link rel="stylesheet" href="assets/css/mejoras.css?v=3">
 </head>
 
-<body x-data="melitaApp" x-init="init()">
+<body x-data="melitaApp" @keydown.escape.window="closeAll()">
   <a href="#menu" class="skip-link">Saltar al menú</a>
 
   <!-- ══════════════════════════════════════════
@@ -190,9 +192,8 @@
     <div class="sheet-drag-bar"></div>
 
     <!-- Imagen / placeholder -->
-    <div class="ps-media" :style="selected && selected.image
-         ? `background-image:url('${selected.image}')`
-         : 'background:#3A2010'">
+    <div class="ps-media">
+      <template x-if="selected && selected.image"><img :key="selected.id" :src="selected.image" :alt="selected.name" @error="fotoFalla($event, selected)"></template>
       <button class="ps-close" @click="closeModal()" aria-label="Cerrar">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
           stroke-linecap="round">
@@ -205,7 +206,7 @@
     <!-- Detalles -->
     <div class="ps-body">
       <!-- Badge agotado / descuento / normal -->
-      <div class="ps-badge ps-badge--agotado" x-show="selected && selected.agotado">🚫 Agotado</div>
+      <div class="ps-badge ps-badge--agotado" x-show="selected && selected.agotado">Agotado</div>
       <div class="ps-badge ps-badge--desc" x-show="selected && !selected.agotado && selected.descuento > 0"
         x-text="selected ? `-${selected.descuento}% DE DESCUENTO` : ''"></div>
       <div class="ps-badge" x-show="selected && !selected.agotado && !selected.descuento && selected.badge"
@@ -217,8 +218,8 @@
       <!-- Precio con tachado si hay descuento -->
       <div class="ps-price-wrap">
         <span class="ps-price-orig" x-show="selected && selected.precioOriginal"
-          x-text="selected ? `S/. ${selected.precioOriginal}` : ''"></span>
-        <span class="ps-price" x-text="selected ? `S/. ${selected.price.toFixed(2)}` : ''"></span>
+          x-text="selected?.precioOriginal ? soles(selected.precioOriginal) : ''"></span>
+        <span class="ps-price" x-text="selected ? soles(selected.price) : ''"></span>
       </div>
 
       <!-- Qty (oculto si agotado) -->
@@ -237,10 +238,10 @@
           <path d="M16 10a4 4 0 01-8 0" />
         </svg>
         <span>Agregar al carrito</span>
-        <strong x-text="selected ? `S/. ${(selected.price * selectedQty).toFixed(2)}` : ''"></strong>
+        <strong x-text="selected ? soles(selected.price * selectedQty) : ''"></strong>
       </button>
       <div class="ps-agotado-msg" x-show="selected && selected.agotado">
-        😔 Este producto está agotado por el momento
+        Este producto está agotado por el momento
       </div>
     </div>
   </div>
@@ -263,7 +264,7 @@
 
     <!-- Vacío -->
     <div class="cart-empty" x-show="cart.length === 0">
-      <div class="cart-empty-ico">🛒</div>
+      <div class="cart-empty-ico"><i data-ico="bolsa"></i></div>
       <p>Aún no agregaste nada</p>
       <small>Explora el menú y elige lo que se te antoje</small>
     </div>
@@ -272,14 +273,11 @@
     <div class="cart-items" x-show="cart.length > 0">
       <template x-for="item in cart" :key="item.id">
         <div class="cart-item">
-          <div class="ci-img" :style="item.image
-               ? `background-image:url('${item.image}')`
-               : `background:#3A2A1A`">
-            <span x-show="!item.image" style="font-size:18px">☕</span>
-          </div>
+          <div class="ci-img"><template x-if="item.image"><img :src="item.image" :alt="item.name" loading="lazy" decoding="async" @load="$el.classList.add('ok')" @error="fotoFalla($event, item)"></template></div>
           <div class="ci-info">
             <div class="ci-name" x-text="item.name"></div>
-            <div class="ci-price" x-text="`S/. ${(item.price * item.qty).toFixed(2)}`"></div>
+            <div class="ci-tipo" x-text="item.tipo || ''"></div>
+            <div class="ci-price" x-text="soles(item.price * item.qty)"></div>
           </div>
           <div class="ci-controls">
             <button @click="updateQty(item.id, -1)" aria-label="Disminuir cantidad">−</button>
@@ -294,16 +292,16 @@
     <div class="cart-footer" x-show="cart.length > 0">
       <!-- Tipo de orden -->
       <div class="order-toggle">
-        <button :class="{active: orderType==='delivery'}" @click="orderType='delivery'">🛵 Delivery</button>
-        <button :class="{active: orderType==='recoger'}" @click="orderType='recoger'">🏠 Recoger</button>
+        <button :class="{active: orderType==='delivery'}" @click="orderType='delivery'"><i data-ico="delivery"></i>Delivery</button>
+        <button :class="{active: orderType==='recoger'}" @click="orderType='recoger'"><i data-ico="tienda"></i>Recoger</button>
       </div>
       <!-- Total -->
       <div class="cart-total-row">
         <span>Total del pedido</span>
-        <strong x-text="`S/. ${cartTotal.toFixed(2)}`"></strong>
+        <strong x-text="soles(cartTotal)"></strong>
       </div>
       <p class="cart-delivery-note" x-show="orderType==='delivery'">
-        🛵 Costo de delivery a coordinar · Zona Bambamarca
+        Costo de delivery a coordinar · Zona Bambamarca
       </p>
       <!-- CTA WhatsApp -->
       <button class="cart-wa-btn" @click="sendWhatsApp()">
@@ -320,10 +318,10 @@
   NAV
 ═══════════════════════════════════════════ -->
   <nav class="app-nav" id="app-nav">
-    <div class="brand-logo brand-logo--nav">
-      <span class="bl-main">MELITA</span>
-      <span class="bl-sub">coffe</span>
-    </div>
+    <a href="#inicio" class="nav-marca" aria-label="Melita Coffe, inicio">
+      <img src="assets/img/marca-blanca.webp" alt="">
+      <span class="brand-logo brand-logo--nav"><span class="bl-main">MELITA</span><span class="bl-sub">coffe</span></span>
+    </a>
 
     <!-- Botón música centrado en el nav -->
     <button id="music-btn" aria-label="Música">
@@ -377,7 +375,7 @@
   <!-- ══════════════════════════════════════════
   HERO
 ═══════════════════════════════════════════ -->
-  <header class="hero">
+  <header class="hero" id="inicio">
     <!-- Carrusel (poblado por JS desde HERO_SLIDES en script.js) -->
     <div class="hero-carousel" id="hero-carousel"></div>
     <div class="hero-overlay"></div>
@@ -385,14 +383,15 @@
 
     <!-- Contenido -->
     <div class="hero-content">
-      <p class="hero-location">📍 Bambamarca · Cajamarca · Perú</p>
+      <img class="hero-marca" src="assets/img/marca-blanca.webp" alt="">
       <h1 class="brand-logo brand-logo--hero">
         <span class="bl-main">MELITA</span>
         <span class="bl-sub">coffe</span>
       </h1>
-      <p class="hero-tagline">Más que café · servimos amor y gratitud</p>
-      <a href="#menu" class="hero-cta" onclick="event.stopPropagation()">
-        <span class="hero-cta-text">Ver Menú</span>
+      <p class="hero-tagline">Más que café, servimos amor y gratitud</p>
+      <div class="hero-acciones">
+      <a href="#menu" class="hero-cta">
+        <span class="hero-cta-text">Ver el menú</span>
         <span class="hero-cta-arrow">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
             stroke-linecap="round" stroke-linejoin="round">
@@ -400,6 +399,9 @@
           </svg>
         </span>
       </a>
+      <a href="#contacto" class="hero-cta hero-cta--linea">Cómo llegar</a>
+      </div>
+      <p class="hero-hoy" id="hoy">Coronel Arguedas 809, Bambamarca</p>
     </div>
   </header>
 
@@ -407,13 +409,13 @@
   BANNER DELIVERY
 ═══════════════════════════════════════════ -->
   <div class="delivery-banner">
-    <span class="db-icon">🛵</span>
+    <span class="db-icon"><i data-ico="delivery"></i></span>
     <div class="db-text">
-      <strong>¡Hacemos delivery!</strong>
-      <span>Zona Bambamarca · Coordina por WhatsApp</span>
+      <strong>Hacemos delivery en Bambamarca</strong>
+      <span>Coordina tu pedido por WhatsApp</span>
     </div>
     <a href="https://wa.me/51941679505?text=%C2%A1Hola%20Melita%20Coffe!%20Quiero%20pedir%20delivery" target="_blank"
-      class="db-cta" onclick="event.stopPropagation()">Pedir ya →</a>
+      class="db-cta" onclick="event.stopPropagation()">Pedir ahora</a>
   </div>
 
   <!-- ══════════════════════════════════════════
@@ -421,111 +423,65 @@
 ═══════════════════════════════════════════ -->
   <main class="menu-section" id="menu">
 
-    <!-- Skeleton / cargando -->
-    <div class="menu-loading" x-show="loading" style="text-align:center;padding:48px 16px;color:#a07850;font-size:1rem">
-      <div class="menu-loading-spinner"></div>
-      <p style="margin-top:12px">Cargando menú...</p>
+    <!-- Buscador -->
+    <div class="buscador"><i data-ico="buscar"></i><input type="search" x-model.debounce.150ms="q" placeholder="Busca un café, waffle, jugo…" aria-label="Buscar en el menú" autocomplete="off" enterkeyhint="search" @keydown.enter="$el.blur()"></div>
+
+    <!-- Esqueleto con la forma del menú -->
+    <div class="panel-area esqueleto" x-show="loading" aria-label="Cargando el menú" role="status">
+      <div class="h-fila"><b></b><b></b><b></b></div><div class="h-titulo"></div>
+      <div class="items-grid"><div class="h-card"><b></b><i></i><i></i></div><div class="h-card"><b></b><i></i><i></i></div><div class="h-card"><b></b><i></i><i></i></div><div class="h-card"><b></b><i></i><i></i></div><div class="h-card"><b></b><i></i><i></i></div><div class="h-card"><b></b><i></i><i></i></div><div class="h-card"><b></b><i></i><i></i></div><div class="h-card"><b></b><i></i><i></i></div></div>
     </div>
 
-    <!-- Tabs de categorías -->
-    <div class="cats-bar" id="cats-bar" x-show="!loading">
+    <!-- Categorías -->
+    <div class="cats-bar" id="cats-bar" x-show="!loading && categories.length" x-cloak>
       <div class="cats-scroll">
         <template x-for="cat in categories" :key="cat.id">
-          <button class="cat-pill" :class="{active: activeCategory === cat.id}" :data-cat="cat.id"
-            @click="setCategory(cat.id)" x-text="cat.label" :aria-label="cat.label">Categoría</button>
+          <button type="button" class="cat-pill" :class="{active: !q && activeCategory === cat.id}" :aria-pressed="!q && activeCategory === cat.id" :data-cat="cat.id" @click="setCategory(cat.id)">
+            <span x-html="ico(cat.id)"></span><span x-text="cat.label"></span>
+          </button>
         </template>
       </div>
     </div>
 
-    <!-- Contenido del panel -->
-    <div class="panel-area" x-show="!loading">
+    <p class="menu-error" x-show="!loading && !categories.length" x-cloak>No pudimos cargar el menú. Revisa tu conexión o <a href="https://wa.me/51941679505">escríbenos por WhatsApp</a>.</p>
 
-      <!-- Encabezado de categoría -->
-      <div class="cat-header">
-        <h2 x-text="activeData.label"></h2>
+    <div class="panel-area" x-show="!loading && categories.length" x-cloak>
+      <div class="cat-header"><h2 x-text="q ? 'Tu búsqueda' : activeData?.label"></h2></div>
+      <div class="subcat-filters" x-show="!q && activeData?.subcats">
+        <button type="button" class="subcat-pill" :class="{active: activeSubcat === 'all'}" @click="activeSubcat = 'all'">Todos</button>
+        <template x-for="sc in (activeData?.subcats || [])" :key="sc.label">
+          <button type="button" class="subcat-pill" :class="{active: activeSubcat === sc.label}" @click="activeSubcat = sc.label" x-text="sc.label"></button>
+        </template>
       </div>
-
-      <!-- Sin subcategorías -->
-      <template x-if="!activeData.subcats">
-        <div class="items-grid" x-key="activeCategory">
-          <template x-for="item in activeData.items" :key="item.id">
-            <div class="item-card" :class="{agotado: item.agotado}" @click="openProduct(item)">
-              <div class="ic-media"
-                :style="item.image ? `background-image:url('${item.image}')` : 'background:#3A2010'">
-                <div class="ic-badge ic-badge--agotado" x-show="item.agotado">Agotado</div>
-                <div class="ic-badge ic-badge--desc" x-show="!item.agotado && item.descuento > 0"
-                  x-text="`-${item.descuento}%`"></div>
-                <div class="ic-badge" x-show="!item.agotado && !item.descuento && item.badge" x-text="item.badge"></div>
-              </div>
-              <div class="ic-body">
-                <div class="ic-name" x-text="item.name"></div>
-                <div class="ic-note" x-show="item.note" x-text="item.note"></div>
-                <div class="ic-footer">
-                  <div class="ic-prices">
-                    <span class="ic-price-orig" x-show="item.precioOriginal"
-                      x-text="`S/. ${item.precioOriginal}`"></span>
-                    <span class="ic-price" x-text="`S/. ${item.price}`"></span>
-                  </div>
-                  <button class="ic-add" :class="{disabled: item.agotado}" :disabled="item.agotado"
-                    @click.stop="quickAdd(item, $event)" aria-label="Agregar">+</button>
+      <p class="menu-error" x-show="q.trim() && !encontrados.length">No encontramos eso en la carta. Prueba con otra palabra.</p>
+      <template x-for="sc in bloques" :key="activeCategory + sc.label">
+        <div class="subcat-block">
+          <h3 class="subcat-title" x-show="!q && sc.label && activeSubcat === 'all'" x-text="sc.label"></h3>
+          <div class="items-grid">
+            <template x-for="item in sc.items" :key="item.id">
+              <article class="item-card" :class="{agotado: item.agotado}">
+                <div class="ic-media">
+                  <span class="ic-hueco" x-html="ico(activeCategory)"></span>
+                  <template x-if="item.image"><img :src="item.image" :alt="item.name" loading="lazy" decoding="async" @load="$el.classList.add('ok')" @error="fotoFalla($event, item)"></template>
+                  <div class="ic-badge ic-badge--agotado" x-show="item.agotado">Agotado</div>
+                  <div class="ic-badge ic-badge--desc" x-show="!item.agotado && item.descuento > 0" x-text="`-${item.descuento}%`"></div>
                 </div>
-              </div>
-            </div>
-          </template>
-        </div>
-      </template>
-
-      <!-- Con subcategorías -->
-      <template x-if="activeData.subcats">
-        <div x-key="activeCategory">
-
-          <!-- Filtros de subcategoría -->
-          <div class="subcat-filters">
-            <button class="subcat-pill" :class="{active: activeSubcat === 'all'}" @click="activeSubcat = 'all'">
-              ✦ Todos
-            </button>
-            <template x-for="sc in activeData.subcats" :key="sc.label">
-              <button class="subcat-pill" :class="{active: activeSubcat === sc.label}" @click="activeSubcat = sc.label"
-                x-text="sc.label" :aria-label="sc.label">Subcategoría</button>
+                <div class="ic-body">
+                  <h4 class="ic-name"><button type="button" @click="openProduct(item)" x-text="item.name"></button></h4>
+                  <p class="ic-note" x-show="item.note || q" x-text="q ? item.tipo : item.note"></p>
+                  <div class="ic-footer">
+                    <div class="ic-prices">
+                      <span class="ic-price" x-text="soles(item.price)"></span>
+                      <s class="ic-price-orig" x-show="item.precioOriginal" x-text="item.precioOriginal ? soles(item.precioOriginal) : ''"></s>
+                    </div>
+                    <button type="button" class="ic-add" :disabled="item.agotado" @click="quickAdd(item, $event)" :aria-label="'Agregar ' + item.name">+</button>
+                  </div>
+                </div>
+              </article>
             </template>
           </div>
-
-          <!-- Bloques filtrados -->
-          <template x-for="sc in filteredSubcats" :key="sc.label">
-            <div class="subcat-block">
-              <div class="subcat-title" x-show="activeSubcat === 'all'" x-text="sc.label"></div>
-              <div class="items-grid">
-                <template x-for="item in sc.items" :key="item.id">
-                  <div class="item-card" :class="{agotado: item.agotado}" @click="openProduct(item)">
-                    <div class="ic-media"
-                      :style="item.image ? `background-image:url('${item.image}')` : 'background:#3A2010'">
-                      <div class="ic-badge ic-badge--agotado" x-show="item.agotado">Agotado</div>
-                      <div class="ic-badge ic-badge--desc" x-show="!item.agotado && item.descuento > 0"
-                        x-text="`-${item.descuento}%`"></div>
-                      <div class="ic-badge" x-show="!item.agotado && !item.descuento && item.badge" x-text="item.badge">
-                      </div>
-                    </div>
-                    <div class="ic-body">
-                      <div class="ic-name" x-text="item.name"></div>
-                      <div class="ic-note" x-show="item.note" x-text="item.note"></div>
-                      <div class="ic-footer">
-                        <div class="ic-prices">
-                          <span class="ic-price-orig" x-show="item.precioOriginal"
-                            x-text="`S/. ${item.precioOriginal}`"></span>
-                          <span class="ic-price" x-text="`S/. ${item.price.toFixed(2)}`"></span>
-                        </div>
-                        <button class="ic-add" :class="{disabled: item.agotado}" :disabled="item.agotado"
-                          @click.stop="quickAdd(item, $event)" aria-label="Agregar">+</button>
-                      </div>
-                    </div>
-                  </div>
-                </template>
-              </div>
-            </div>
-          </template>
         </div>
       </template>
-
     </div><!-- /panel-area -->
   </main>
 
@@ -598,28 +554,28 @@
 
       <div class="info-cards">
         <div class="info-card">
-          <div class="ic2-icon">📍</div>
+          <div class="ic2-icon"><i data-ico="lugar"></i></div>
           <h3 class="ic2-label">Dónde estamos</h3>
           <div class="ic2-val">Coronel Arguedas #809<br>Bambamarca, Cajamarca</div>
           <a href="https://www.google.com/maps/search/Coronel+Arguedas+809+Bambamarca+Peru" target="_blank"
-            class="ic2-link">Ver en Google Maps →</a>
+            class="ic2-link">Ver en Google Maps</a>
         </div>
 
         <div class="info-card">
-          <div class="ic2-icon">🕐</div>
+          <div class="ic2-icon"><i data-ico="hora"></i></div>
           <h3 class="ic2-label">Horarios</h3>
           <div class="schedule">
-            <div class="sch-row"><span>Lunes – Martes</span><span>5:30 pm – 11:00 pm</span></div>
-            <div class="sch-row">
+            <div class="sch-row" data-dias="12" data-horas="5:30 pm a 11:00 pm"><span>Lunes y martes</span><span>5:30 pm – 11:00 pm</span></div>
+            <div class="sch-row" data-dias="3" data-horas="9:00 am a 1:00 pm y de 3:00 pm a 11:00 pm">
               <span>Miércoles</span>
               <span>9:00 am – 1:00 pm<br>3:00 pm – 11:00 pm</span>
             </div>
-            <div class="sch-row"><span>Jueves – Domingo</span><span>3:00 pm – 11:00 pm</span></div>
+            <div class="sch-row" data-dias="4560" data-horas="3:00 pm a 11:00 pm"><span>Jueves a domingo</span><span>3:00 pm – 11:00 pm</span></div>
           </div>
         </div>
 
         <div class="info-card">
-          <div class="ic2-icon">🛵</div>
+          <div class="ic2-icon"><i data-ico="delivery"></i></div>
           <h3 class="ic2-label">Delivery</h3>
           <div class="ic2-val">Hacemos delivery en Bambamarca. Coordina tu pedido por WhatsApp y te lo llevamos.</div>
         </div>
@@ -673,7 +629,7 @@
           </div>
           <div class="foot-sch-row">
             <span>Miércoles</span>
-            <span>9:00 – 13:00 · 15:00 – 23:00</span>
+            <span>9:00 am – 1:00 pm<br>3:00 pm – 11:00 pm</span>
           </div>
           <div class="foot-sch-row">
             <span>Jue – Dom</span>
@@ -703,13 +659,13 @@
           Pedir por WhatsApp
         </a>
         <a href="https://www.google.com/maps/search/Coronel+Arguedas+809+Bambamarca+Peru" target="_blank" rel="noopener noreferrer" class="foot-maps-link">
-          📍 Ver en Google Maps →
+          Ver en Google Maps
         </a>
       </div>
 
     </div>
     <div class="foot-bottom">
-      <span class="foot-copy">© 2025 Melita Coffe · Bambamarca, Cajamarca, Perú</span>
+      <span class="foot-copy">© <span x-text="new Date().getFullYear()">2026</span> Melita Coffe · Bambamarca, Cajamarca, Perú</span>
     </div>
   </footer>
 
@@ -726,20 +682,20 @@
     </svg>
     <div class="float-cart-info">
       <span class="float-count" x-text="`${cartCount} producto${cartCount > 1 ? 's' : ''}`"></span>
-      <strong class="float-total" x-text="`S/. ${cartTotal.toFixed(2)}`"></strong>
+      <strong class="float-total" x-text="soles(cartTotal)"></strong>
     </div>
     <span class="float-label">Ver pedido</span>
   </button>
 
   <!-- MÚSICA DE FONDO -->
-  <audio id="bg-music" src="assets/audio/Contigo.mp3" loop preload="auto"></audio>
+  <audio id="bg-music" src="assets/audio/Contigo.mp3" loop preload="none"></audio>
 
   <!-- TOAST -->
   <div class="toast" x-show="toast" x-transition.opacity x-text="toast"></div>
 
   <!-- BANNER PEDIDO PENDIENTE -->
   <div class="pending-bar" x-show="pendingWaUrl" x-transition>
-    <span>📦 Pedido guardado</span>
+    <span>Tienes un pedido guardado</span>
     <button class="pending-bar__send" @click="sendPendingOrder()">Enviar por WhatsApp</button>
     <button class="pending-bar__dismiss" @click="dismissPending()" aria-label="Descartar">✕</button>
   </div>
@@ -772,48 +728,25 @@
 
       audio.volume = 0.12;
       let playing = false;
-      let userPaused = false;
 
       function setUI(isPlaying) {
         eqBars.style.display = isPlaying ? '' : 'none';
         iMute.style.display = isPlaying ? 'none' : '';
-        label.textContent = isPlaying ? 'Música' : 'Pausado';
+        label.textContent = isPlaying ? 'Sonando' : 'Música';
         btn.classList.toggle('muted', !isPlaying);
         playing = isPlaying;
       }
 
       setUI(false);
 
-      function startMusic() {
-        if (!playing && !userPaused) {
-          audio.play().then(() => setUI(true)).catch(() => { });
-        }
-      }
-
-      // Iniciar la música al hacer clic en "Ver Menú"
-      const verMenuBtn = document.querySelector('.hero-cta');
-      if (verMenuBtn) {
-        verMenuBtn.addEventListener('click', startMusic);
-      }
-
-      // Fallback: Si el usuario interactúa en otra parte de la app, también la iniciamos
-      function startOnce() {
-        startMusic();
-        document.removeEventListener('click', startOnce);
-        document.removeEventListener('touchstart', startOnce);
-      }
-      document.addEventListener('click', startOnce);
-      document.addEventListener('touchstart', startOnce, { passive: true });
-
+      // La música solo suena si el cliente la activa
       btn.addEventListener('click', function (e) {
         e.stopPropagation();
         if (playing) {
           audio.pause();
           setUI(false);
-          userPaused = true;
         } else {
           audio.play().then(() => setUI(true)).catch(() => { });
-          userPaused = false;
         }
       });
     })();

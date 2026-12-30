@@ -7,7 +7,7 @@ const SHEETS_CSV_URL   = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vTzSpg
 const CAROUSEL_CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vTzSpg2Btp_n--dUIHh_jdevzHmS1dd_jjDJ5AAWFrB2FkcgOypVDdC3XoQS-Sxy6GVK6eSYaIAuPDi/pub?gid=659633114&single=true&output=csv';
 
 // Foto del local — primera slide fija (carga inmediata, buena para SEO)
-const LOCAL_PHOTO = 'assets/img/foto-local.jpg';
+const LOCAL_PHOTO = 'assets/img/foto-local.webp';
 
 // Color de fondo cuando un producto no tiene imagen
 const PLACEHOLDER_COLOR = '#3A2010';
@@ -26,16 +26,19 @@ function parseCsvLine(line) {
   return res;
 }
 
-function toDriveDirectUrl(url) {
-  if (!url) return null;
-  // Extraer el ID del archivo de cualquier formato de URL de Google Drive
-  const m = url.match(/\/d\/([a-zA-Z0-9_-]+)/);
-  if (m) {
-    // lh3.googleusercontent.com es el endpoint más confiable para imágenes embebidas
-    return `https://lh3.googleusercontent.com/d/${m[1]}`;
-  }
-  return url;
+function driveId(url) {
+  return url?.match(/\/d\/([a-zA-Z0-9_-]+)/)?.[1] || null;
 }
+function toDriveDirectUrl(url, ancho = 800) {
+  const id = driveId(url);
+  return id ? `https://lh3.googleusercontent.com/d/${id}=w${ancho}` : url || null;
+}
+// Acepta "1.5" y "1,5" (la hoja usa coma decimal)
+function leerNumero(v) {
+  return parseFloat((v || '').replace(',', '.')) || 0;
+}
+const soles = n => `S/ ${n.toFixed(2)}`;
+const sinTildes = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
 function slugify(str) {
   return str.toLowerCase()
@@ -52,12 +55,15 @@ function parseFullSheet(csv) {
   const catMap = new Map();
 
   rows.forEach((cols, idx) => {
-    const nombre     = cols[1]?.trim() || '';
+    // "Mr. Bush ( Carne + queso )" → nombre y descripción
+    const [, corto, detalle] = (cols[1] || '').match(/^([^(]*)(?:\((.*))?$/s) || [];
+    const nombre     = corto?.trim() || cols[1]?.trim() || '';
+    const nota       = (detalle || '').replace(/\)\s*$/, '').replace(/\s*\+\s*/g, ', ').trim();
     const catName    = cols[2]?.trim() || 'General';
     const subcatName = cols[3]?.trim() || '';
-    const precio     = parseFloat(cols[4]) || 0;
-    const imgUrl     = toDriveDirectUrl(cols[5]?.trim() || '');
-    const desc       = parseFloat(cols[6]) || 0;
+    const precio     = leerNumero(cols[4]);
+    const foto       = driveId(cols[5]);
+    const desc       = leerNumero(cols[6]);
     const estado     = (cols[7]?.trim() || 'disponible').toLowerCase();
 
     if (!nombre) return;
@@ -65,13 +71,17 @@ function parseFullSheet(csv) {
     const precioFinal = desc > 0 ? +(precio * (1 - desc / 100)).toFixed(2) : precio;
 
     const item = {
-      id: `s${idx}`,
+      id: cols[0]?.trim() || `s${idx}`,
+      idAnterior: `s${idx}`,
+      tipo: subcatName || catName,
       name: nombre,
-      note: null,
+      note: nota ? nota[0].toUpperCase() + nota.slice(1) : null,
       price: precioFinal,
       precioOriginal: desc > 0 ? precio : null,
       descuento: desc > 0 ? desc : 0,
-      image: imgUrl || null,
+      // Copia local; si la foto es nueva, se pide a Google
+      image: foto ? `carta/fotos/${foto}.webp` : null,
+      imageAlt: foto ? toDriveDirectUrl(cols[5]) : null,
       badge: desc > 0 ? `-${desc}% OFF` : null,
       agotado: estado === 'agotado',
     };
@@ -187,6 +197,7 @@ document.addEventListener('alpine:init', () => {
     bump: false,
     toast: null,
     pendingWaUrl: null,
+    q: '',
 
     init() {
       this.loadCart();
@@ -217,6 +228,32 @@ document.addEventListener('alpine:init', () => {
     setCategory(id) {
       this.activeCategory = id;
       this.activeSubcat = 'all';
+      this.q = '';
+      this.$nextTick(() => {
+        const suave = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth';
+        const barra = document.querySelector('.cats-scroll');
+        const pill = barra?.querySelector(`[data-cat="${id}"]`);
+        if (pill) barra.scrollTo({ left: pill.offsetLeft - barra.offsetLeft - (barra.clientWidth - pill.offsetWidth) / 2, behavior: suave });
+        // Si ya bajó, vuelve al inicio de la categoría elegida
+        const menu = document.getElementById('menu');
+        if (menu.getBoundingClientRect().top < 0) menu.scrollIntoView({ behavior: 'instant' });
+      });
+    },
+
+    // ── Buscador y fotos ─────────────────────
+    get encontrados() {
+      const q = sinTildes(this.q.trim());
+      return q ? this.categories.flatMap(allItems).filter(i => sinTildes(`${i.name} ${i.note || ''} ${i.tipo}`).includes(q)) : [];
+    },
+    get bloques() {
+      if (this.q.trim()) return [{ label: 'Resultados', items: this.encontrados }];
+      if (!this.activeData) return [];
+      return this.activeData.subcats ? this.filteredSubcats : [{ label: '', items: this.activeData.items }];
+    },
+    fotoFalla(ev, item) {
+      const img = ev.target;
+      if (item?.imageAlt && img.src !== item.imageAlt) img.src = item.imageAlt;
+      else img.classList.add('sin-foto');
     },
 
     get filteredSubcats() {
@@ -258,12 +295,11 @@ document.addEventListener('alpine:init', () => {
     _addItem(item, qty) {
       const ex = this.cart.find(i => i.id === item.id);
       if (ex) { ex.qty += qty; }
-      else { this.cart.push({ id: item.id, name: item.name, note: item.note, price: item.price, image: item.image || null, qty }); }
+      else { this.cart.push({ id: item.id, name: item.name, tipo: item.tipo, price: item.price, image: item.image || null, imageAlt: item.imageAlt || null, qty }); }
       this.saveCart();
       // Esperar a que Alpine muestre el botón antes de animar
       this.$nextTick(() => {
         this.bump = true;
-        cartBgPulse();
         const badge = document.querySelector('.nav-cart-btn .cart-badge');
         if (badge) {
           badge.classList.remove('badge-pop');
@@ -305,8 +341,8 @@ document.addEventListener('alpine:init', () => {
       if (!this.cart.length) return;
       const lines = [
         'Hola Melita Coffe, quiero hacer un pedido:\n',
-        ...this.cart.map(i => `- ${i.qty}x ${i.name}${i.note ? ` (${i.note})` : ''} — S/. ${(i.price * i.qty).toFixed(2)}`),
-        `\n*Total: S/. ${this.cartTotal.toFixed(2)}*`,
+        ...this.cart.map(i => `- ${i.qty}x ${i.name}${i.tipo ? ` (${i.tipo})` : ''} — ${soles(i.price * i.qty)}`),
+        `\n*Total: ${soles(this.cartTotal)}*`,
         `*Tipo:* ${this.orderType === 'delivery' ? 'Delivery' : 'Recoger en tienda'}`,
         this.orderType === 'delivery' ? '*Mi dirección:* (escríbela aquí)' : '',
       ].filter(l => l !== '');
@@ -345,6 +381,16 @@ document.addEventListener('alpine:init', () => {
       try { const d = localStorage.getItem('melita_v3'); if (d) this.cart = JSON.parse(d); } catch(e) {}
     },
 
+    // Un carrito guardado de otro día toma los precios y nombres vigentes
+    actualizarCarrito() {
+      const todos = this.categories.flatMap(allItems);
+      this.cart = this.cart.map(c => {
+        const p = todos.find(i => i.id === c.id) || todos.find(i => i.idAnterior === c.id && c.name.startsWith(i.name));
+        return p ? { id: p.id, name: p.name, tipo: p.tipo, price: p.price, image: p.image, imageAlt: p.imageAlt, qty: c.qty } : c;
+      });
+      this.saveCart();
+    },
+
     // ── Google Sheets ─────────────────────────
     async fetchSheets() {
       try {
@@ -354,6 +400,7 @@ document.addEventListener('alpine:init', () => {
         const newCats = parseFullSheet(csv);
         if (newCats.length > 0) {
           this.categories = newCats;
+          this.actualizarCarrito();
           if (!this.categories.find(c => c.id === this.activeCategory)) {
             this.activeCategory = this.categories[0].id;
           }
@@ -401,8 +448,8 @@ function addHeroSlide(src, carousel, dotsWrap) {
 function startAutoplay() {
   if (_autoplay) clearInterval(_autoplay);
   const slides = document.querySelectorAll('.hero-slide');
-  if (slides.length > 1) {
-    _autoplay = setInterval(() => heroGoTo(_current + 1), 3500);
+  if (slides.length > 1 && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    _autoplay = setInterval(() => heroGoTo(_current + 1), 6000);
   }
 }
 
@@ -422,7 +469,7 @@ async function fetchCarouselSheets(carousel, dotsWrap) {
     if (!r.ok) return;
     const csv = await r.text();
     const urls = csv.split('\n').slice(1)
-      .map(line => toDriveDirectUrl(parseCsvLine(line)[0]?.trim()))
+      .map(line => toDriveDirectUrl(parseCsvLine(line)[0]?.trim(), 1600))
       .filter(Boolean);
     const loaded = await Promise.all(urls.map(testImage));
     loaded.filter(Boolean).forEach(url => addHeroSlide(url, carousel, dotsWrap));
@@ -431,25 +478,6 @@ async function fetchCarouselSheets(carousel, dotsWrap) {
   } finally {
     startAutoplay();
   }
-}
-
-// ─────────────────────────────────────────────
-// SHOCKWAVE DE FONDO AL AGREGAR AL CARRITO
-// ─────────────────────────────────────────────
-function cartBgPulse() {
-  const btn = document.querySelector('.nav-cart-btn') || document.querySelector('.float-cart');
-  if (!btn) return;
-  const r = btn.getBoundingClientRect();
-  const cx = r.left + r.width  / 2;
-  const cy = r.top  + r.height / 2;
-
-  [0, 200, 400].forEach((delay, i) => {
-    const ring = document.createElement('div');
-    ring.className = 'cart-shockwave';
-    ring.style.cssText = `left:${cx}px;top:${cy}px;animation-delay:${delay}ms;border-width:${2 - i * 0.4}px;border-color:rgba(200,88,40,${0.6 - i * 0.15});`;
-    document.body.appendChild(ring);
-    setTimeout(() => ring.remove(), 1200 + delay);
-  });
 }
 
 // ─────────────────────────────────────────────
@@ -538,6 +566,17 @@ document.addEventListener('DOMContentLoaded', () => {
       el.style.backgroundImage = `url("${url}")`;
       el.style.backgroundSize = '420px 210px';
     }
+  });
+});
+
+// Horario de hoy, con la hora de Perú
+document.addEventListener('DOMContentLoaded', () => {
+  const dia = new Date(Date.now() - 5 * 3600e3).getUTCDay();
+  document.querySelectorAll('[data-dias]').forEach(f => {
+    if (!f.dataset.dias.includes(dia)) return;
+    f.classList.add('hoy');
+    const hoy = document.getElementById('hoy');
+    if (hoy) hoy.textContent = `Hoy atendemos de ${f.dataset.horas}`;
   });
 });
 

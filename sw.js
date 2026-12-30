@@ -5,20 +5,22 @@
 //    • páginas HTML     → Network First (con fallback offline)
 //    • APIs externas    → Network Only
 // ═══════════════════════════════════════════════════════
-const CACHE_NAME   = 'melita-coffe-v4';
+const CACHE_NAME   = 'melita-coffe-v5';
 const OFFLINE_URL  = '/offline/';
 
 // Recursos que se pre-cachean al instalar el SW
 const PRECACHE_ASSETS = [
   '/',
   '/index.html',
-  '/assets/css/styles.css',
-  '/assets/js/script.js',
+  '/assets/css/styles.css?v=3',
+  '/assets/css/mejoras.css?v=3',
+  '/assets/js/iconos.js?v=3',
+  '/assets/js/script.js?v=3',
   '/manifest.json',
   '/offline/',
   '/assets/img/favicon.ico',
-  '/assets/img/logo.png',
-  '/assets/img/foto-local.jpg',
+  '/assets/img/marca-blanca.webp',
+  '/assets/img/foto-local.webp',
   '/assets/img/icons/icon-192.png',
   '/assets/img/icons/icon-512.png',
   'https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,400;0,500;0,600;0,700;0,800;1,300&family=Playfair+Display:wght@700;900&display=swap',
@@ -66,6 +68,15 @@ self.addEventListener('fetch', event => {
   const externalBypass = ['wa.me', 'google-analytics', 'googletagmanager'];
   if (externalBypass.some(d => url.hostname.includes(d))) return;
 
+  // Hoja de precios → siempre la red; la copia solo se usa sin conexión
+  if (url.hostname.endsWith('google.com') || url.hostname.endsWith('googleusercontent.com') && url.pathname.includes('/pub')) {
+    event.respondWith(hojaPrimeroRed(request));
+    return;
+  }
+
+  // Audio → sin interceptar (usa peticiones por partes)
+  if (request.destination === 'audio') return;
+
   // Fuentes de Google → Cache First (larga duración)
   if (url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com') {
     event.respondWith(cacheFirst(request));
@@ -107,6 +118,17 @@ async function cacheFirst(request) {
   } catch {
     // Sin conexión y sin caché: no hay fallback específico para assets
     return new Response('', { status: 408 });
+  }
+}
+
+async function hojaPrimeroRed(request) {
+  const cache = await caches.open(CACHE_NAME);
+  try {
+    const response = await fetch(request);
+    if (response.ok) cache.put(request, response.clone());
+    return response;
+  } catch {
+    return (await cache.match(request)) || Response.error();
   }
 }
 
